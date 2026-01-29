@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Calculadora Estadística Profesional</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body{
+    font-family:Segoe UI,Arial;
+    margin:0;
+    background:#0f2027;
+    background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+    color:#fff;
+}
+.container{
+    max-width:1100px;
+    margin:auto;
+    padding:25px;
+}
+h1{text-align:center;margin-bottom:10px;}
+.card{
+    background:#ffffff10;
+    padding:20px;
+    border-radius:15px;
+    margin-top:15px;
+    box-shadow:0 0 15px #00000050;
+}
+textarea,input,select,button{
+    width:100%;
+    padding:10px;
+    margin-top:8px;
+    border-radius:8px;
+    border:none;
+    font-size:15px;
+}
+button{
+    background:#00e5ff;
+    font-weight:bold;
+    cursor:pointer;
+}
+button:hover{background:#00bcd4;}
+.grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+    gap:10px;
+}
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:10px;
+    background:#fff;
+    color:#000;
+}
+th,td{
+    border:1px solid #ccc;
+    padding:6px;
+    text-align:center;
+}
+canvas{background:#fff;border-radius:10px;margin-top:15px;}
+.footer{text-align:center;font-size:13px;opacity:.7;margin-top:15px;}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>📊 Calculadora Estadística Profesional</h1>
+
+<div class="card">
+<h3>Ingreso de datos</h3>
+<textarea id="datos" rows="4" placeholder="Ej: 12, 15, 18, 20, 25, 30"></textarea>
+
+<div class="grid">
+<input type="number" id="percentil" placeholder="Percentil (1–99)" value="70">
+<input type="number" id="decil" placeholder="Decil (1–9)" value="7">
+</div>
+
+<div class="grid">
+<button onclick="calcular()">Calcular todo</button>
+<button onclick="exportarCSV()">Exportar CSV</button>
+<button onclick="limpiar()">Limpiar</button>
+</div>
+</div>
+
+<div class="card" id="resultados"></div>
+
+<div class="card">
+<h3>Datos ordenados</h3>
+<div id="tabla"></div>
+</div>
+
+<div class="card">
+<h3>Histograma</h3>
+<canvas id="histograma"></canvas>
+</div>
+
+<div class="card">
+<h3>Gráfica de caja (Boxplot)</h3>
+<canvas id="boxplot"></canvas>
+</div>
+
+<div class="footer">Sistema estadístico universitario | Cuartiles • Percentiles • Deciles</div>
+
+</div>
+
+<script>
+let chart1=null, chart2=null;
+
+function procesarDatos(){
+    let input=document.getElementById("datos").value;
+    let datos=input.split(",").map(x=>parseFloat(x)).filter(x=>!isNaN(x));
+    datos.sort((a,b)=>a-b);
+    return datos;
+}
+
+function percentil(datos,p){
+    let n=datos.length;
+    let pos=(p/100)*(n+1);
+    if(pos<=1) return datos[0];
+    if(pos>=n) return datos[n-1];
+    let i=Math.floor(pos)-1;
+    let f=pos-Math.floor(pos);
+    return datos[i]+f*(datos[i+1]-datos[i]);
+}
+
+function calcular(){
+    let datos=procesarDatos();
+    if(datos.length<2){alert("Ingresa al menos 2 datos");return;}
+
+    let p=parseInt(document.getElementById("percentil").value);
+    let d=parseInt(document.getElementById("decil").value);
+
+    let q1=percentil(datos,25);
+    let q2=percentil(datos,50);
+    let q3=percentil(datos,75);
+    let px=percentil(datos,p);
+    let dx=percentil(datos,d*10);
+
+    let media=datos.reduce((a,b)=>a+b,0)/datos.length;
+    let rango=datos[datos.length-1]-datos[0];
+
+    let varianza=datos.reduce((s,x)=>s+Math.pow(x-media,2),0)/datos.length;
+    let desviacion=Math.sqrt(varianza);
+
+    document.getElementById("resultados").innerHTML=`
+    <h3>Resultados estadísticos</h3>
+    <p>Media: ${media.toFixed(2)}</p>
+    <p>Mediana (Q2): ${q2.toFixed(2)}</p>
+    <p>Q1: ${q1.toFixed(2)} | Q3: ${q3.toFixed(2)}</p>
+    <p>Percentil ${p}: ${px.toFixed(2)}</p>
+    <p>Decil ${d}: ${dx.toFixed(2)}</p>
+    <p>Rango: ${rango.toFixed(2)}</p>
+    <p>Varianza: ${varianza.toFixed(2)}</p>
+    <p>Desviación estándar: ${desviacion.toFixed(2)}</p>
+    `;
+
+    mostrarTabla(datos);
+    dibujarHistograma(datos);
+    dibujarBoxplot(q1,q2,q3,datos[0],datos[datos.length-1]);
+}
+
+function mostrarTabla(datos){
+    let html="<table><tr><th>#</th><th>Valor</th></tr>";
+    datos.forEach((v,i)=>html+=`<tr><td>${i+1}</td><td>${v}</td></tr>`);
+    html+="</table>";
+    document.getElementById("tabla").innerHTML=html;
+}
+
+function dibujarHistograma(datos){
+    let ctx=document.getElementById("histograma");
+    if(chart1) chart1.destroy();
+
+    let freq={};
+    datos.forEach(v=>freq[v]=(freq[v]||0)+1);
+
+    chart1=new Chart(ctx,{
+        type:'bar',
+        data:{
+            labels:Object.keys(freq),
+            datasets:[{label:'Frecuencia',data:Object.values(freq)}]
+        }
+    });
+}
+
+function dibujarBoxplot(q1,q2,q3,min,max){
+    let ctx=document.getElementById("boxplot");
+    if(chart2) chart2.destroy();
+
+    chart2=new Chart(ctx,{
+        type:'bar',
+        data:{
+            labels:['Mín','Q1','Mediana','Q3','Máx'],
+            datasets:[{label:'Valores',data:[min,q1,q2,q3,max]}]
+        }
+    });
+}
+
+function exportarCSV(){
+    let datos=procesarDatos();
+    let csv="datos\n"+datos.join("\n");
+    let blob=new Blob([csv],{type:'text/csv'});
+    let url=URL.createObjectURL(blob);
+    let a=document.createElement("a");
+    a.href=url;
+    a.download="datos_estadisticos.csv";
+    a.click();
+}
+
+function limpiar(){
+    document.getElementById("datos").value="";
+    document.getElementById("resultados").innerHTML="";
+    document.getElementById("tabla").innerHTML="";
+    if(chart1) chart1.destroy();
+    if(chart2) chart2.destroy();
+}
+</script>
+
+</body>
+</html>
